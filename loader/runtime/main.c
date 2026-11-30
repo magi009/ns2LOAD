@@ -315,6 +315,12 @@ int main(int argc, char **argv) {
                 if (fit < most) most = fit;
             }
 #endif
+#ifdef NX2_LOADER
+            if (nx2_game_cfg_mb && most < ((u64)nx2_game_cfg_mb << 20)) {  // (game.cfg's "memory", or the menu's: what was asked)
+                nx2_log("[nx2] game.cfg's %u MB told as they are, though %u MB are there to give\n", (u64)nx2_game_cfg_mb, most >> 20);
+                most = (u64)nx2_game_cfg_mb << 20;
+            }
+#endif
             {  // (<folder>/told: the game is told of this many MB, whatever there is. A try, for a game that sizes itself by it.)
                 FILE *t = fopen(NX2_F("told"), "rb");
                 if (t) {

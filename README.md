@@ -1,3 +1,21 @@
+# ns2LOAD
+
+A fork of [nx2-flow](https://github.com/Olmectron/nx2-flow) 0.3.2 by **Olmectron**: the shelf, the loader and the LayeredFS start
+are theirs. What this fork changes:
+
+- **Its own name and folders.** The menu is `/switch/ns2LOAD/ns2LOAD.nro`, the loader `/switch/ns2LOAD/ns2LOAD-game.nro`, and
+  the games, covers and each game's folder are under `/ns2LOAD/` (where nx2-flow's text below says `/nx2-flow/`). LayeredFS's
+  shared state keeps nx2-flow's paths (`/nx2-flow/.layered`, `/kaihen/exefs_patches/nx2-flow`), so nx2-flow, ns2LOAD and
+  nx2-layered each put back what another started.
+- **The memory the game is told of is told as set.** A game's *Advanced options* > *Memory the game is told of* (game.cfg
+  `memory=`) goes from 2048 to 12288 MB and is no longer cut to what the console has. Kirby and the Forgotten Land - Nintendo
+  Switch 2 Edition checks for more than 8895 MB at its start, where some 8538 are there: set to 8992 or more it starts and runs.
+  A game that then really uses it all can still run out.
+- **A stand-in for nvdrv** (`loader/runtime/nvdrv.c`), only where the title the homebrew menu was started over is refused it:
+  devices open and ioctls get plausible answers; nothing is drawn. `<folder>/nonvdrv` turns it off.
+
+The first ns2LOAD (on nx2-flow 0.2.2, with the experiments for Pokopia as host) is kept in the branch `ns2load-0.2`.
+
 # nx2-flow
 
 > [!WARNING]

@@ -40,6 +40,7 @@ char nx2_game_update_label[16];
 // (What the game is told of memory, as a port is built: with no figure given and nothing kept apart, what there really is less
 // 400 MB, 8192 at most; the console's 8992 for a game whose table of heaps keeps a stretch apart; game.cfg's figure otherwise.
 // tools/build.py and main.c have the story.)
+u32 nx2_game_cfg_mb;  // game.cfg's "memory", when it is there: told as it is, past what there is too
 u32 nx2_game_mb = 8192, nx2_game_room_mb = 400, nx2_game_apart_mb, nx2_game_fixed_mb, nx2_game_auto_heaps, nx2_game_remote_mb, nx2_game_sysres_kb;
 s64 nx2_game_save_data_size, nx2_game_save_journal_size;
 Nx2Module nx2_modules[MODULES];
@@ -1763,8 +1764,10 @@ int nx2_game_open(const char *path) {
         char memory[16];
         setting("memory", memory, sizeof memory);
         const u32 mb = (u32)strtoul(memory, NULL, 10);
-        if (mb >= 2048 && mb <= 8992) {
-            nx2_game_mb = mb, nx2_game_room_mb = 64, nx2_game_fixed_mb = 0;
+        if (mb >= 2048 && mb <= 12288) {
+            // (Told as it is, even past what the console has: a game that only checks the figure at its start, as one Switch 2
+            // Edition does, wanting 8895 MB where 8538 were there, starts so. One that then uses all of it can still run out.)
+            nx2_game_mb = mb, nx2_game_room_mb = 64, nx2_game_fixed_mb = 0, nx2_game_cfg_mb = mb;
             nx2_log("[game] game.cfg: the game is told of %u MB\n", (u64)mb);
         } else if (got_npdm && !nx2_game_sysres_kb && !sysres_bytes && !nx2_game_apart_mb) {
             // A game whose main.npdm asks for 0 MB of system resource cannot call MapPhysicalMemory outside its heap on the

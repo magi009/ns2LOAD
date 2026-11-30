@@ -116,7 +116,7 @@ enum AdvancedRow { kAdvancedMemory, kAdvancedRoom };
 enum SettingRow { kSetFolder, kSetStart, kSetWhole, kSetShelf, kSetCovers, kSetCases, kSetTheme, kSetDownload, kSetTransfer, kSetCap, kSetRescan, kSetDups };
 
 // What the two advanced numbers may be (docs/layout.md), and the steps the pad takes.
-constexpr int kMemoryLow = 2048, kMemoryHigh = 8992, kMemoryStep = 128;
+constexpr int kMemoryLow = 2048, kMemoryHigh = 12288, kMemoryStep = 128;
 constexpr int kRoomLow = 128, kRoomHigh = 2048, kRoomStep = 64, kRoomDefault = 1024;
 
 // The paces the receiver can be held to, KB a second (0: none). Any other number can be
@@ -1666,7 +1666,7 @@ std::vector<App::Row> App::AdvancedRows() {
     const std::string memory = Value(game_cfg, "memory");
     rows.push_back({"Memory the game is told of", memory.empty() ? "Automatic" : memory + " MB",
                     "How much memory the game believes the console has, from " + std::to_string(kMemoryLow) + " to " +
-                        std::to_string(kMemoryHigh) + " MB. Automatic: the loader decides. X puts it back to automatic.",
+                        std::to_string(kMemoryHigh) + " MB, told as set even past what the console has (some games only check it at their start). Automatic: the loader decides. X puts it back to automatic.",
                     true});
     const std::string room = Value(game_cfg, "room");
     rows.push_back({"Room the loader keeps for itself", room.empty() ? "Automatic (" + std::to_string(kRoomDefault) + " MB)" : room + " MB",

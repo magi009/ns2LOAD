@@ -499,6 +499,16 @@ int main(int argc, char **argv) {
                     fclose(b);
                 }
             }
+#ifdef NX2_LOADER
+            {  // (<folder>/remote: the game is told of the remote memory it was made for, where the host has less; a try)
+                FILE *rm = fopen(NX2_F("remote"), "rb");
+                if (rm) {
+                    nx2_remote_told = 1;
+                    fclose(rm);
+                    nx2_log("[nx2] <folder>/remote is there: the game is told of the remote memory it was made for (%u MB), whatever the host has\n", (u64)nx2_game_remote_mb);
+                }
+            }
+#endif
             {  // (<folder>/nonvdrv: no stand-in for the graphics driver's service, nvdrv)
                 FILE *nv = fopen(NX2_F("nonvdrv"), "rb");
                 if (nv) {

@@ -45,6 +45,7 @@ extern u32 nx2_game_cfg_mb;
 // to <folder>/told-last for the menu. Learned: <folder>/told-learned, written by the watcher when a game stands still at its start.
 extern u32 nx2_told_mb, nx2_told_from;
 extern u32 nx2_shown;
+extern int nx2_remote_told;  // <folder>/remote: GetInfo 31 tells the remote memory the game was made for
 void nx2_told_ran_short(u32 rc);  // a mapping refused for lack of memory (svc.c)  // pictures the game has shown (nvnwatch.c)
 extern u32 nx2_game_mb, nx2_game_room_mb, nx2_game_apart_mb, nx2_game_fixed_mb, nx2_game_auto_heaps, nx2_game_remote_mb, nx2_game_sysres_kb;
 extern s64 nx2_game_save_data_size, nx2_game_save_journal_size;

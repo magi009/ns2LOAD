@@ -668,6 +668,7 @@ void __libnx_exception_handler(ThreadExceptionDump *ctx) {
 // leaves no other trace (A game, a black screen and a log that ends at its initializers; 2026-11-22). The main
 // thread is stopped for the look, as the kernel asks.
 u32 nx2_told_mb, nx2_told_from, nx2_shown;
+int nx2_remote_told;
 // A game that checks at its start for more memory than it is told of stands still there, in a loop of its own, with no picture
 // shown (one Switch 2 Edition: at the same place for minutes, 2026-11-30). Seen so, the next start is told of more: 8992, the
 // console's own figure, then 9600. Only for a figure the loader chose: one set by hand is left as it is.

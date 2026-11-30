@@ -1006,6 +1006,20 @@ int nx2_svc(u64 *r, u32 n) {
     }
     switch (n) {
     case 0x29: {  // GetInfo(out, type, handle, sub)
+#if defined(NX2_LOADER) && defined(NX2_GAME_REMOTE_MB)
+        // (<folder>/remote: a game whose SDK checks the graphics server's quota, figure 31, against what it was made for and
+        // ends itself where the host has less is told of its own. The mappings past what the host really has can still be
+        // refused: a try, for a game that checks the figure more than it uses it.)
+        if (nx2_remote_told && (u32)r[1] == 31 && NX2_GAME_REMOTE_MB) {
+            u64 there = 0;
+            if (R_SUCCEEDED(svcGetInfo(&there, 31, (Handle)r[2], r[3])) && there < ((u64)NX2_GAME_REMOTE_MB << 20)) {
+                static u32 said;
+                if (said++ < 4) nx2_log("[svc] GetInfo 31 (remote memory): told %u MB, the host has %u MB (<folder>/remote)\n", (u64)NX2_GAME_REMOTE_MB, there >> 20);
+                r[0] = 0, r[1] = (u64)NX2_GAME_REMOTE_MB << 20;
+                return 1;
+            }
+        }
+#endif
         // Memory in use (7, and 22 without the system's part): the host library has taken nearly all of it for its own heap, so a
         // game that sizes its heap by what is free (total - used) got 2 MB and its first large allocation failed (A game's nninitStartup; log, 2026-11-22). What's free, as the game is told, is the block set aside for its heap.
         const u32 type = (u32)r[1];

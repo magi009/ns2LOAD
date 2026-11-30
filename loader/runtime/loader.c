@@ -667,6 +667,28 @@ void __libnx_exception_handler(ThreadExceptionDump *ctx) {
 // Where the game's main thread is, said every few seconds for its first minutes: a game that shows nothing and makes no system call
 // leaves no other trace (A game, a black screen and a log that ends at its initializers; 2026-11-22). The main
 // thread is stopped for the look, as the kernel asks.
+u32 nx2_told_mb, nx2_told_from, nx2_shown;
+// A game that checks at its start for more memory than it is told of stands still there, in a loop of its own, with no picture
+// shown (one Switch 2 Edition: at the same place for minutes, 2026-11-30). Seen so, the next start is told of more: 8992, the
+// console's own figure, then 9600. Only for a figure the loader chose: one set by hand is left as it is.
+static void still_learned(const char *m, u64 o) {
+    if (nx2_told_from == 1 || nx2_told_from == 3) {
+        nx2_log("[watch] the main thread stands still at %s+%x with no picture shown; the memory told (%u MB) was set by hand: left so\n", m, o, (u64)nx2_told_mb);
+        return;
+    }
+    const u32 next = nx2_told_mb < 8992 ? 8992 : nx2_told_mb < 9600 ? 9600 : 0;
+    if (!next) {
+        nx2_log("[watch] the main thread stands still at %s+%x with no picture shown, told of %u MB: more is not tried\n", m, o, (u64)nx2_told_mb);
+        return;
+    }
+    FILE *f = fopen(NX2_F("told-learned"), "wb");
+    if (f) {
+        fprintf(f, "mb=%u\n", next);
+        fclose(f);
+    }
+    nx2_log("[watch] the main thread stands still at %s+%x with no picture shown, told of %u MB: the next start tells it of %u MB "
+            "(<folder>/told-learned%s; the menu's X forgets it)\n", m, o, (u64)nx2_told_mb, (u64)next, f ? "" : ", not written");
+}
 static Thread watcher;
 static u32 watched;
 static void watch(void *arg) {
@@ -717,6 +739,15 @@ static void watch(void *arg) {
         const char *m1 = "?", *m2 = "?";
         u64 o1 = c.pc.x, o2 = c.lr;
         nx2_where(c.pc.x, &m1, &o1), nx2_where(c.lr, &m2, &o2);
+#ifdef NX2_LOADER
+        if (RUNNING_ONLY) {  // (the same place, look after look, in the game's main module, no picture shown: still_learned)
+            static u64 still_pc;
+            static int still;
+            if (c.pc.x == still_pc) still++;
+            else still_pc = c.pc.x, still = 0;
+            if (still == 30 && n < 300 && !__atomic_load_n(&nx2_shown, __ATOMIC_RELAXED) && !strcmp(m1, "main")) still_learned(m1, o1);
+        }
+#endif
         if (!RUNNING_ONLY || n < 11 || nx2_where(c.pc.x, &m1, &o1))
         nx2_log("[watch] the main thread is at %s+%x, called from %s+%x; x0 %x, x1 %x, x8 %x, sp %x\n", m1, o1, m2, o2, c.cpu_gprs[0].x,
                 c.cpu_gprs[1].x, c.cpu_gprs[8].x, c.sp);

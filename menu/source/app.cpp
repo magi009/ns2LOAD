@@ -116,7 +116,7 @@ enum AdvancedRow { kAdvancedMemory, kAdvancedRoom };
 enum SettingRow { kSetFolder, kSetStart, kSetWhole, kSetShelf, kSetCovers, kSetCases, kSetTheme, kSetDownload, kSetTransfer, kSetCap, kSetRescan, kSetDups };
 
 // What the two advanced numbers may be (docs/layout.md), and the steps the pad takes.
-constexpr int kMemoryLow = 2048, kMemoryHigh = 12288, kMemoryStep = 128;
+constexpr int kMemoryLow = 2048, kMemoryHigh = 12288, kMemoryStep = 128, kMemoryConsole = 8992;
 constexpr int kRoomLow = 128, kRoomHigh = 2048, kRoomStep = 64, kRoomDefault = 1024;
 
 // The paces the receiver can be held to, KB a second (0: none). Any other number can be
@@ -1664,9 +1664,25 @@ void App::UpdateLogViewer(const Input& in) {
 std::vector<App::Row> App::AdvancedRows() {
     std::vector<Row> rows;
     const std::string memory = Value(game_cfg, "memory");
-    rows.push_back({"Memory the game is told of", memory.empty() ? "Automatic" : memory + " MB",
+    // (what the game loader told the game at its last start, and what it learned: told-last and told-learned, the loader's)
+    std::string last, learned;
+    if (const Game* game = Selected()) {
+        last = Value(ReadSettings(game->Folder() + "/told-last"), "mb");
+        learned = Value(ReadSettings(game->Folder() + "/told-learned"), "mb");
+    }
+    std::string shown;
+    if (!memory.empty()) {
+        shown = memory + " MB" + (!last.empty() && last != memory ? " (last start: " + last + " MB)" : "");
+    } else if (!learned.empty()) {
+        shown = "Automatic: " + learned + " MB, learned";
+    } else {
+        shown = last.empty() ? "Automatic" : "Automatic (last start: " + last + " MB)";
+    }
+    rows.push_back({"Memory the game is told of", shown,
                     "How much memory the game believes the console has, from " + std::to_string(kMemoryLow) + " to " +
-                        std::to_string(kMemoryHigh) + " MB, told as set even past what the console has (some games only check it at their start). Automatic: the loader decides. X puts it back to automatic.",
+                        std::to_string(kMemoryHigh) + " MB, told as set even past what the console has (some games only check it at their start). "
+                        "Automatic: the loader decides, and a game that stands still at its start with less is told of 8992 MB the next time "
+                        "(\"learned\"). X puts it back to automatic and forgets what was learned.",
                     true});
     const std::string room = Value(game_cfg, "room");
     rows.push_back({"Room the loader keeps for itself", room.empty() ? "Automatic (" + std::to_string(kRoomDefault) + " MB)" : room + " MB",
@@ -1680,13 +1696,33 @@ void App::ChangeAdvanced(int row, int dir) {
     const char* key = row == kAdvancedMemory ? "memory" : "room";
     const std::string now = Value(game_cfg, key);
     if (dir == 0) {
+        bool forgot = false;
+        if (row == kAdvancedMemory) {
+            if (const Game* game = Selected()) {
+                forgot = std::remove(OnCard(game->Folder() + "/told-learned").c_str()) == 0;
+            }
+        }
         if (now.empty()) {
+            if (forgot) {
+                Notice("Memory: what was learned is forgotten");
+            }
             return;
         }
         game_cfg[key].clear();
         Notice(std::string{row == kAdvancedMemory ? "Memory" : "Room"} + ": back to automatic");
     } else if (row == kAdvancedMemory) {
-        game_cfg[key] = Step(now, dir, kMemoryLow, kMemoryHigh, kMemoryStep);
+        // (from automatic, the first step is the console's own 8992; and 8992 is a stop on the way, off the steps of 128)
+        if (now.empty()) {
+            game_cfg[key] = std::to_string(kMemoryConsole);
+        } else {
+            const int v = Number(now, kMemoryConsole);
+            std::string next = Step(now, dir, kMemoryLow, kMemoryHigh, kMemoryStep);
+            const int n = Number(next, 0);
+            if (!next.empty() && ((dir > 0 && v < kMemoryConsole && n > kMemoryConsole) || (dir < 0 && v > kMemoryConsole && n < kMemoryConsole))) {
+                next = std::to_string(kMemoryConsole);
+            }
+            game_cfg[key] = next;
+        }
     } else {
         game_cfg[key] = Step(now, dir, kRoomLow, kRoomHigh, kRoomStep);
     }

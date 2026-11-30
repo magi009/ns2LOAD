@@ -49,6 +49,7 @@ static u64 called(u32 k, u64 a, u64 b, u64 c, u64 d) {
     // where the stretch's sum hides it)
     static u64 shown_last, shown_longest;
     if (watched[k].shows) {
+        __atomic_add_fetch(&nx2_shown, 1, __ATOMIC_RELAXED);
         const u64 now = armGetSystemTick();
         if (shown_last && now - shown_last > shown_longest) shown_longest = now - shown_last;
         shown_last = now;

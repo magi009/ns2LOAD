@@ -521,7 +521,29 @@ bool App::StartsLayered(const Game& game) const {
     return said.empty() ? start_layered : said == "layered";
 }
 
+// A game ns2LOAD has no folder for yet, that nx2-flow has (sdmc:/nx2-flow/<id>: its game.cfg, saved data, mods, logs): the
+// folder is copied, never moved, so the same settings and saves are where ns2LOAD looks. Not done once ns2LOAD's folder is there.
+static bool TakeFromNx2Flow(const Game& game, std::string& said) {
+    if (game.id.empty() || Exists(game.Folder())) {
+        return false;
+    }
+    const std::string theirs = "/nx2-flow/" + game.id;
+    if (!Exists(theirs)) {
+        return false;
+    }
+    std::string error;
+    if (!CopyFolder(theirs, game.Folder(), error)) {
+        said = "nx2-flow's folder of this game couldn't be copied: " + error;
+        return true;
+    }
+    said = "This game's settings and saved data were copied from nx2-flow's folder";
+    return true;
+}
+
 Request App::StartGame(Game& game) {
+    if (std::string said; TakeFromNx2Flow(game, said)) {
+        Notice(said, said.find("couldn't") != std::string::npos);
+    }
     if (!game.error.empty()) {
         Notice("This can't be started: " + game.error, true);
         return {};
@@ -1190,6 +1212,9 @@ void App::OpenSheet() {
         Notice("This file has no game this can read", true);
         return;
     }
+    if (std::string said; TakeFromNx2Flow(*game, said)) {
+        Notice(said, said.find("couldn't") != std::string::npos);
+    }
     game_cfg = ReadSettings(game->Folder() + "/game.cfg");
     mod_sets = ModSets(*game);
     sheet_cursor = 0;
@@ -1666,8 +1691,11 @@ std::vector<App::Row> App::AdvancedRows() {
     const std::string memory = Value(game_cfg, "memory");
     // (what the game loader told the game at its last start, and what it learned: told-last and told-learned, the loader's)
     std::string last, learned;
+    bool short_of = false;
     if (const Game* game = Selected()) {
-        last = Value(ReadSettings(game->Folder() + "/told-last"), "mb");
+        const Settings told = ReadSettings(game->Folder() + "/told-last");
+        last = Value(told, "mb");
+        short_of = Value(told, "short") == "1";
         learned = Value(ReadSettings(game->Folder() + "/told-learned"), "mb");
     }
     std::string shown;
@@ -1678,11 +1706,15 @@ std::vector<App::Row> App::AdvancedRows() {
     } else {
         shown = last.empty() ? "Automatic" : "Automatic (last start: " + last + " MB)";
     }
+    if (short_of) {
+        shown += ", ran short";  // (the last start had a mapping refused for lack of memory: told of more than there was)
+    }
     rows.push_back({"Memory the game is told of", shown,
                     "How much memory the game believes the console has, from " + std::to_string(kMemoryLow) + " to " +
                         std::to_string(kMemoryHigh) + " MB, told as set even past what the console has (some games only check it at their start). "
                         "Automatic: the loader decides, and a game that stands still at its start with less is told of 8992 MB the next time "
-                        "(\"learned\"). X puts it back to automatic and forgets what was learned.",
+                        "(\"learned\"). \"Ran short\": the last start ran out of the memory there really is; a lower figure may help. "
+                        "X puts it back to automatic and forgets what was learned.",
                     true});
     const std::string room = Value(game_cfg, "room");
     rows.push_back({"Room the loader keeps for itself", room.empty() ? "Automatic (" + std::to_string(kRoomDefault) + " MB)" : room + " MB",

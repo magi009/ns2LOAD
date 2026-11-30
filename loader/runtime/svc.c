@@ -1167,6 +1167,10 @@ int nx2_svc(u64 *r, u32 n) {
             nx2_log("[svc]   remote memory: figure 31 is %u KB (%x), figure 32 is %u KB (%x)\n", remote_a >> 10, (u64)ra, remote_b >> 10, (u64)rb);
 #endif
         }
+#ifdef NX2_LOADER
+        // (for lack of memory: out of memory, out of resource, a limit reached, as the kernel says them)
+        if (n == 0x2C && (rc == 0xD001 || rc == 0xCE01 || rc == 0x10801 || rc == 0xFA01)) nx2_told_ran_short(rc);
+#endif
         r[0] = rc;
         return 1;
     }

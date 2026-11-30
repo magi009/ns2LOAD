@@ -166,7 +166,7 @@ void TestLogTailExtraction(const std::filesystem::path& dir) {
     {
         const std::string path = (dir / "short.txt").string();
         std::string content;
-        content += "nx2-game 0.1.6 crash report\r\n";
+        content += "ns2LOAD-game 0.1.6 crash report\r\n";
         content += "ended:\tpage fault at 0x1234\r";
         content += "caf\xC3\xA9 \xE2\x80\x94 ok\x07!\n";
         content += "last line without newline";
@@ -175,7 +175,7 @@ void TestLogTailExtraction(const std::filesystem::path& dir) {
         Check(p.ok && !p.empty && !p.truncated, "short file read completely");
         Check(p.lines.size() == 4, "short file has 4 lines, got " + std::to_string(p.lines.size()));
         if (p.lines.size() == 4) {
-            Check(p.lines[0] == "nx2-game 0.1.6 crash report", "CRLF stripped cleanly");
+            Check(p.lines[0] == "ns2LOAD-game 0.1.6 crash report", "CRLF stripped cleanly");
             Check(p.lines[1] == "ended:    page fault at 0x1234", "tab expanded and lone CR split");
             Check(p.lines[2] == "caf\xC3\xA9 \xE2\x80\x94 ok !", "UTF-8 preserved and BEL replaced with space");
             Check(p.lines[3] == "last line without newline", "trailing line without newline preserved");
@@ -207,7 +207,7 @@ void TestLogTailExtraction(const std::filesystem::path& dir) {
         const std::string path = (dir / "large.txt").string();
         std::string content;
         content.reserve(240000);
-        content += "nx2-game 0.1.6 crash report\r\n";
+        content += "ns2LOAD-game 0.1.6 crash report\r\n";
         content += "console:  Switch 2, system 20.0.0\r\n";
         content += "ended:    abort in nn::os\r\n";
         for (int i = 1; i <= 2500; ++i) {
@@ -219,7 +219,7 @@ void TestLogTailExtraction(const std::filesystem::path& dir) {
         Check(p.ok && p.truncated && p.file_size == content.size(), "large file preview ok & truncated");
         Check(p.lines.size() == 16 + 1 + 120, "large file returns 16 head + 1 divider + 120 tail lines, got " + std::to_string(p.lines.size()));
         if (p.lines.size() == 137) {
-            Check(p.lines[0] == "nx2-game 0.1.6 crash report", "large file preserves crash header line 0");
+            Check(p.lines[0] == "ns2LOAD-game 0.1.6 crash report", "large file preserves crash header line 0");
             Check(p.lines[2] == "ended:    abort in nn::os", "large file preserves crash reason");
             Check(p.lines[16].find("middle omitted") != std::string::npos, "large file has middle omitted divider");
             Check(p.lines[17].find("event #2381 ") != std::string::npos, "large file tail starts at event #2381");

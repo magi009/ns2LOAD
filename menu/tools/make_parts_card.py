@@ -17,7 +17,7 @@ import sys
 
 from make_fake_card import FACT_ICON, FACT_NPDM, FACT_PUBLISHER, FACT_TITLE, FACT_VERSION, jpeg, nup, picture
 
-GAMES = '/nx2-flow/games'
+GAMES = '/ns2LOAD/games'
 
 
 def container(number, title):
@@ -54,7 +54,7 @@ def main():
         os.makedirs(os.path.join(card, 'icons'), exist_ok=True)
         open(os.path.join(card, 'icons', f'{title_id:016x}.jpg'), 'wb').write(icon)
 
-    os.makedirs(os.path.join(card, 'nx2-flow'), exist_ok=True)
+    os.makedirs(os.path.join(card, 'ns2LOAD'), exist_ok=True)
     title = 'Game in Parts'
     title_id, icon, whole = container(0, title)
     icon_of(title_id, icon)

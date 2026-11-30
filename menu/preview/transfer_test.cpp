@@ -263,13 +263,13 @@ int SplitTest() {
     const Bytes shorter = Payload(container, kMb + kMb / 2, 2);
     SendAndCheck(sent, shorter, 2, kMb);
     // A file of exactly the size is whole (parts are for a larger one); of twice the size, two full parts.
-    SendAndCheck("/nx2-flow/Exactly.bin", Payload({}, kMb, 3), 0, 0);
-    SendAndCheck("/nx2-flow/Twice.bin", Payload({}, 2 * kMb, 4), 2, kMb);
-    SendAndCheck("/nx2-flow/small.txt", Payload({}, 300, 5), 0, 0);
-    SendAndCheck("/nx2-flow/empty.txt", {}, 0, 0);
+    SendAndCheck("/ns2LOAD/Exactly.bin", Payload({}, kMb, 3), 0, 0);
+    SendAndCheck("/ns2LOAD/Twice.bin", Payload({}, 2 * kMb, 4), 2, kMb);
+    SendAndCheck("/ns2LOAD/small.txt", Payload({}, 300, 5), 0, 0);
+    SendAndCheck("/ns2LOAD/empty.txt", {}, 0, 0);
     // More parts than the menu and the loader read of one file: whole, then.
-    SendAndCheck("/nx2-flow/Many.bin", Payload({}, 64 * kMb + 1, 6), 0, 0);
-    SendAndCheck("/nx2-flow/Most.bin", Payload({}, 64 * kMb, 7), 64, kMb);
+    SendAndCheck("/ns2LOAD/Many.bin", Payload({}, 64 * kMb + 1, 6), 0, 0);
+    SendAndCheck("/ns2LOAD/Most.bin", Payload({}, 64 * kMb, 7), 64, kMb);
     PrintNew(last);
     Transfer::Stop();
 
@@ -288,7 +288,7 @@ int SplitTest() {
     // Blocks that fill a part exactly; then with no split asked for, the whole file as ever.
     tuning.block_kb = 1024;
     Check(StartReceiver(tuning), "the receiver listens again");
-    SendAndCheck("/nx2-flow/Twice.bin", Payload({}, 3 * kMb, 8), 3, kMb);
+    SendAndCheck("/ns2LOAD/Twice.bin", Payload({}, 3 * kMb, 8), 3, kMb);
     Transfer::Stop();
     cfg.erase("split");
     Flow::WriteSettings(Flow::kMenuCfg, cfg);

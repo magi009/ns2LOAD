@@ -275,7 +275,7 @@ HealthReport CheckHealth(const std::vector<Part>& parts, std::uint64_t zstd_warn
     if (std::memcmp(head, "NUP\x01", 4) != 0) {
         MarkError(r, "Not a NUP container",
                   "The file does not begin with a NUP v1 header.",
-                  "Only NUP containers can be started by nx2-flow.");
+                  "Only NUP containers can be started by ns2LOAD.");
         return r;
     }
 

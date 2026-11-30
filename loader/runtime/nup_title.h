@@ -1,5 +1,5 @@
 // Canonical Title ID resolution shared between the game loader (loader/runtime/game.c) and the menu (menu/source/nup.cpp).
-// Both sides must derive the same /nx2-flow/<title id>/ folder for every NUP container:
+// Both sides must derive the same /ns2LOAD/<title id>/ folder for every NUP container:
 //   1. A non-zero base package (kind 0) title ID is used as-is (preserving Switch 2 Edition program1 IDs such as 0400...001).
 //   2. Otherwise, a non-zero update package (kind 1) title ID has its Horizon patch bits masked (& ~0xFFF: ...800 -> ...000).
 //   3. If all package TOC title IDs are zero, fall back to main.npdm's ACI0 ProgramId (META +0x70 -> ACI0 +0x10).

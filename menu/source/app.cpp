@@ -53,7 +53,7 @@ constexpr const char* kEnlargeText =
 constexpr const char* kBitsSure =
     "This game is 32-bit, and whether the title it would run in place of is 32-bit too can't be read on this console. Most games "
     "are 64-bit: in place of one, the console closes the game with an error as it starts. Nothing is damaged by that, but the "
-    "title's saves stay swapped and its place stays taken until nx2-flow is opened again. If the screen stays black, open the "
+    "title's saves stay swapped and its place stays taken until ns2LOAD is opened again. If the screen stays black, open the "
     "title the homebrew menu runs over plainly first (A only), close it, then open it again holding R.";
 
 /// All the files of a folder of the card, and of the folders in it, in bytes.
@@ -1276,7 +1276,7 @@ std::vector<App::Row> App::SheetRows() {
                                               : "A game run in the compatibility mode runs in place of another such title.";
     rows.push_back({"In place of", layered ? donor_said : "(through LayeredFS only)",
                     std::string{"The installed title the game runs in place of: its saves are swapped with the game's while it runs, and put "
-                                "back when nx2-flow is opened again. Automatic: the title the menu is opened over when it fits, else another. "} +
+                                "back when ns2LOAD is opened again. Automatic: the title the menu is opened over when it fits, else another. "} +
                         kind_rule,
                     layered});
     rows.push_back({"May replace its own copy", Value(game_cfg, "self") == "off" ? "No" : "Yes",
@@ -1335,7 +1335,7 @@ std::vector<App::Row> App::SheetRows() {
                 row.value = self_save.empty() ? "The console's saves (recommended)" : "Slot " + self_save;
                 row.help = "The game runs in place of its own installed copy, so its saves on the console are its own: recommended, as a "
                            "plain start of it uses them. Left/Right: one of the card's slots instead; the console's own saves are copied "
-                           "aside and put back the next time nx2-flow opens.";
+                           "aside and put back the next time ns2LOAD opens.";
             } else {
                 row.help = "Which slot of saves on the card the game plays with, one save for each user (" + SlotDir(*game, SlotInUse()) +
                            "/). Left/Right: another slot; A opens the slots, to make or copy one. An empty slot starts the game anew.";
@@ -2958,7 +2958,7 @@ void App::DrawTransfer(Canvas& c) {
         font.Draw(c, x + 28, ly, font.Truncate(line, 15, w - 56), 15, kColText);
         ly += 25;
     }
-    font.Draw(c, x + 28, y + h - 20, "Every large file's figures are kept in /nx2-flow/transfer.log; the receiver's numbers are in /nx2-flow/menu.cfg.", 15,
+    font.Draw(c, x + 28, y + h - 20, "Every large file's figures are kept in /ns2LOAD/transfer.log; the receiver's numbers are in /ns2LOAD/menu.cfg.", 15,
               kColTextDim);
     DrawHints(c, {{"B", "Back"}});
 }

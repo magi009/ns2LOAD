@@ -854,7 +854,7 @@ int lfs_launch(const LfsGame *g, char *msg, size_t size) {
         say("the donor's kind can't be read: it may be 64-bit\n");
         snprintf(msg, size, "Careful: whether %s is a 32-bit game can't be read on this console. This game is 32-bit, and runs only in "
                  "place of a 32-bit title: in place of a 64-bit one it won't start (the console closes it with an error; nothing is "
-                 "damaged, and opening nx2-flow again puts everything back).", dname);
+                 "damaged, and opening ns2LOAD again puts everything back).", dname);
         nsExit();
         result = 3;
         goto end;
@@ -923,7 +923,7 @@ int lfs_launch(const LfsGame *g, char *msg, size_t size) {
     if (card_out) {
         snprintf(msg, size, "%s is set up in place of %s, which isn't here now. In this order:\n1. Close this title: HOME, then X. Don't take "
                  "any game card out before it is closed.\n2. Insert the game card of %s (or download it).\n3. Start %s from HOME: it "
-                 "starts %s.\nTo undo it instead, open nx2-flow again: it puts everything back.", g->name, dname, dname, dname, g->name);
+                 "starts %s.\nTo undo it instead, open ns2LOAD again: it puts everything back.", g->name, dname, dname, dname, g->name);
         result = 1;
         goto end;
     }
@@ -939,7 +939,7 @@ int lfs_launch(const LfsGame *g, char *msg, size_t size) {
     if (R_FAILED(rc)) {
         say("not started: the game stays in the donor's place\n");
         snprintf(msg, size, "%s is set up in place of %s, which couldn't be started from here. Close this title (HOME, then X), then start "
-                 "%s from HOME: it starts %s. To undo it instead, open nx2-flow again.", g->name, dname, dname, g->name);
+                 "%s from HOME: it starts %s. To undo it instead, open ns2LOAD again.", g->name, dname, dname, g->name);
         result = 1;
         goto end;
     }

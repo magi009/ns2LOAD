@@ -21,7 +21,7 @@
 #ifdef NX2_LOADER
 // (the game loader: the game's files are the NUP file's own, put together as an image as they are read, game.c; the places below
 // that name a port's image and its mods folder on the card are not come to)
-#define NX2_HOME "/nx2-flow/none"
+#define NX2_HOME "/ns2LOAD/none"
 #endif
 #define ROM_OBJECT 0x4E583200u  // the storages' ids in the session's domain, as the SDK is told (none of the service's are this high)
 
@@ -843,7 +843,7 @@ static int is_other_title(u64 app_id) {
     return 1;
 }
 
-// Formats "/nx2-flow/<16-hex-app_id>/save" into a 0x301-byte path buffer without using the C library (game-thread safe).
+// Formats "/ns2LOAD/<16-hex-app_id>/save" into a 0x301-byte path buffer without using the C library (game-thread safe).
 static void format_other_save_dir(u64 app_id, char *out) {
     static const char head[] = "/" NX2_TOOL "/";
     static const char tail[] = "/save";

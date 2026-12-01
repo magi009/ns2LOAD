@@ -280,7 +280,7 @@ void App::LoadSettings() {
             style = k;
         }
     }
-    start_layered = Value(cfg, "start") != "loader";
+    start_layered = Value(cfg, "start") == "layered";  // (ns2LOAD: the game loader unless set so; a NUP is never unpacked unasked)
     whole_romfs = Value(cfg, "whole") != "off";
     covers_shown = Value(cfg, "covers") != "hidden";
     cases = Value(cfg, "cases") != "off";

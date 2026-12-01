@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -786,6 +787,16 @@ bool PlanNup(Nup::Reader& r, NupToc& t, NupPlan& plan, std::string& error) {
     return true;
 }
 
+// Why the unpacking folder couldn't be made: the system's own reason, and how much is free (a full card is the usual one).
+std::string FolderNotMade(const std::string& work) {
+    const int why = errno;
+    std::string said = "the game's folder couldn't be made on the card (" + work + ": " + std::strerror(why) + ")";
+    if (const u64 free = FreeSpace(Parent(work) + "/")) {
+        said += "; " + std::to_string(free >> 20) + " MB is free";
+    }
+    return said;
+}
+
 void RunNup(std::vector<Nup::Part> parts, std::string into) {
     std::string error;
     const std::string work = Parent(into) + "/." + into.substr(into.rfind('/') + 1) + ".unpacking";
@@ -809,10 +820,18 @@ void RunNup(std::vector<Nup::Part> parts, std::string into) {
             facts.icon = info.icon;
             facts.nacp = info.nacp;
         }
+        const u64 free = FreeSpace(Parent(into) + "/");
+        if (free && free < plan.total + (64ull << 20)) {
+            error = "it needs " + std::to_string(plan.total >> 20) + " MB on the card once unpacked, and " + std::to_string(free >> 20) +
+                    " MB is free";
+            ok = false;
+        }
+    }
+    if (ok) {
         RemoveTree(work);
         ok = mkdir(work.c_str(), 0777) == 0 && mkdir((work + "/exefs").c_str(), 0777) == 0;
         if (!ok) {
-            error = "the game's folder couldn't be made on the card";
+            error = FolderNotMade(work);
         }
     }
     if (ok && !TakesSize(work, plan.layout.size)) {
@@ -1716,7 +1735,7 @@ void RunNsp(std::string path, std::string update_path, std::string keys_path, st
         RemoveTree(work);
         ok = mkdir(work.c_str(), 0777) == 0 && mkdir((work + "/exefs").c_str(), 0777) == 0;
         if (!ok) {
-            error = "the game's folder couldn't be made on the card";
+            error = FolderNotMade(work);
         }
     }
     if (ok && romfs && !TakesSize(work, RomfsSize(*program, *romfs))) {

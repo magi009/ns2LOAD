@@ -523,6 +523,13 @@ bool App::StartsLayered(const Game& game) const {
 
 // A game ns2LOAD has no folder for yet, that nx2-flow has (sdmc:/nx2-flow/<id>: its game.cfg, saved data, mods, logs): the
 // folder is copied, never moved, so the same settings and saves are where ns2LOAD looks. Not done once ns2LOAD's folder is there.
+static std::string Capital(std::string text) {
+    if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') {
+        text[0] = static_cast<char>(text[0] - 'a' + 'A');
+    }
+    return text;
+}
+
 static bool TakeFromNx2Flow(const Game& game, std::string& said) {
     if (game.id.empty() || Exists(game.Folder())) {
         return false;
@@ -864,7 +871,7 @@ void App::FinishUnpack(const Extract::Progress& p) {
     Extract::Clear();
     mode = Mode::Shelf;
     if (!p.error.empty()) {
-        PutQuestion(Ask::Told, "The game wasn't unpacked", "It " + p.error + ".", "OK", "Back", true);
+        PutQuestion(Ask::Told, "The game wasn't unpacked", Capital(p.error) + ".", "OK", "Back", true);
         Rescan();
         return;
     }

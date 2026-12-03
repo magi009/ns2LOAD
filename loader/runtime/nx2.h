@@ -44,9 +44,7 @@ extern u32 nx2_game_cfg_mb;
 // What the game was told of at this start and why (0 the loader's own figure, 1 game.cfg, 2 learned, 3 <folder>/told): written
 // to <folder>/told-last for the menu. Learned: <folder>/told-learned, written by the watcher when a game stands still at its start.
 extern u32 nx2_told_mb, nx2_told_from;
-extern u32 nx2_shown;
-extern int nx2_remote_told;  // <folder>/remote: GetInfo 31 tells the remote memory the game was made for
-void nx2_told_ran_short(u32 rc);  // a mapping refused for lack of memory (svc.c)  // pictures the game has shown (nvnwatch.c)
+extern u32 nx2_shown;  // pictures the game has shown (nvnwatch.c)
 extern u32 nx2_game_mb, nx2_game_room_mb, nx2_game_apart_mb, nx2_game_fixed_mb, nx2_game_auto_heaps, nx2_game_remote_mb, nx2_game_sysres_kb;
 extern s64 nx2_game_save_data_size, nx2_game_save_journal_size;
 int nx2_nup_meta_first_fact(const u8 *meta, u64 meta_size);
@@ -130,17 +128,6 @@ void nx2_heap_pool(u64 mb);  // svc.c: a pool for the game's address regions put
 
 // vam.c: the SDK's address regions answered from a pool of the heap, for a title with no system resource (<folder>/vam)
 extern int nx2_vam;
-extern u64 nx2_sysres_made_for;
-u64 nx2_vam_mapped(void);
-u32 nx2_vam_map_physical(u64 address, u64 size, u32 refused);
-int nx2_vam_unmap_physical(u64 address, u64 size);
-extern int nx2_novamsdk;
-int nx2_vam_sdk(void);
-u64 nx2_vam_pool_base(void);
-u64 nx2_vam_pool_size(void);
-u64 nx2_heap_game_now(void);
-void nx2_heap_host_grew(u64 bytes);
-void nx2_vam_hide_alias(void *memory_info, u64 queried);  // (a MemoryInfo)
 u64 nx2_vam_init(u64 base, u64 host, u64 mb);  // the pool taken: its bytes, or 0
 void *nx2_vam_override(const char *name);       // the imports it answers, or null
 // peek.c: with <folder>/debug, the files the game opens and the strings it compares, said when it ends itself

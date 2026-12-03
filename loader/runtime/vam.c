@@ -23,14 +23,7 @@
 enum { VAM_MAX = 8192, VAM_ALIGN = 0x10000 };
 
 int nx2_vam;          // the pool is in use (<folder>/vam)
-u64 nx2_sysres_made_for;  // the game's own "system resource" (main.c): what it is told it has while the pool stands in for it
 static u64 pool_base, pool_size;
-static u64 alias_base, alias_size;
-// (While the SDK keeps its own regions in the pool: the region it is told of reaches past the pool, as far as the kernel's heap
-// may grow, and the pool grows to meet what the SDK maps there. A game's SDK set out to keep 24 GB of address space for one
-// allocator of the game's at its start, and ended the game when told its region was the pool's 1024 MB: Kirby, main+6642a8, its
-// code read from the log, 2026-11-27. Only address space: memory is taken only as it is mapped.)
-static u64 heap_base_k, heap_region_end, told_size;  // (the kernel's own alias region: nx2_vam_hide_alias, below)
 static struct {
     u64 at, size;     // a region: where it is in the pool, how large (rounded to VAM_ALIGN)
 } regions[VAM_MAX];
@@ -57,32 +50,17 @@ u64 nx2_vam_init(u64 base, u64 host, u64 mb) {
     if (!mb) mb = 1024;
     const u64 want = (mb << 20) & ~(u64)(VAM_ALIGN - 1);
     void *at = NULL;
-    const u64 pad = ((base + host + 0x1FFFFF) & ~0x1FFFFFull) - (base + host);  // (the pool starts on 2 MB, as a region of the kernel's does)
-    const u32 rc = svcSetHeapSize(&at, host + pad + want);
+    const u32 rc = svcSetHeapSize(&at, host + want);
     nx2_log("[vam] a pool of %u MB for the game's address regions, after the host's %u MB of the kernel's heap: %x%s\n", want >> 20, host >> 20, (u64)rc,
             rc ? " (REFUSED: the game's calls go to its SDK, as without <folder>/vam)" : "");
     if (rc) {
         svcSetHeapSize(&at, host);
         return 0;
     }
-    svcGetInfo(&alias_base, InfoType_AliasRegionAddress, CUR_PROCESS_HANDLE, 0);
-    svcGetInfo(&alias_size, InfoType_AliasRegionSize, CUR_PROCESS_HANDLE, 0);
-    pool_base = base + host + pad;
+    pool_base = base + host;
     pool_size = want;
-    heap_base_k = base;
-    {
-        u64 hb = 0, hs = 0;
-        svcGetInfo(&hb, InfoType_HeapRegionAddress, CUR_PROCESS_HANDLE, 0);
-        svcGetInfo(&hs, InfoType_HeapRegionSize, CUR_PROCESS_HANDLE, 0);
-        heap_region_end = hb + hs;
-        u64 room = heap_region_end > pool_base ? (heap_region_end - pool_base) & ~0x1FFFFFull : 0;
-        if (room > (64ull << 30)) room = 64ull << 30;
-        told_size = room > want ? room : want;
-        nx2_log("[vam] the kernel's heap region: %x, %u MB; the alias region %x, %u MB; the SDK may be told of %u MB from the pool on\n", hb, hs >> 20,
-                alias_base, alias_size >> 20, told_size >> 20);
-    }
     nx2_vam = 1;
-    return pad + want;
+    return want;
 }
 
 static u32 allocate_region(u64 *out, u64 size) {
@@ -163,9 +141,8 @@ static usage_t usage(void) {
     return u;
 }
 
-int nx2_vam_sdk(void);
 void *nx2_vam_override(const char *name) {
-    if (!nx2_vam || nx2_vam_sdk()) return NULL;  // (the SDK keeps its regions itself, in the pool: below)
+    if (!nx2_vam) return NULL;
     static const struct {
         const char *name;
         void *with;
@@ -183,84 +160,4 @@ void *nx2_vam_override(const char *name) {
             return calls[k].with;
         }
     return NULL;
-}
-
-u64 nx2_vam_mapped(void) { return __atomic_load_n(&mapped, __ATOMIC_RELAXED); }
-
-// ---------------------------------------------------------------- the SDK's own address regions, in the pool
-// A later SDK keeps its address regions itself, once it is told the program has a system resource (svc.c): it takes them from
-// the part of the address space the kernel keeps for such mappings (the "alias" region, GetInfo 2 and 3) and maps memory into
-// them with the kernel's MapPhysicalMemory. Over a title that has no system resource the kernel refuses that (fa01), and the SDK
-// ended the game at its start: Kirby and the Forgotten Land, Switch 2 Edition, over Pokopia; log, 2026-11-27. (Mapping the
-// pool's memory there as code memory instead had the kernel end the program at once: the title may not make code memory.)
-// So the SDK is told that region is the pool, which is memory the program has already: a MapPhysicalMemory there is "done" at
-// once, and an UnmapPhysicalMemory clears what it covers. The SDK's own regions are then the SDK's to keep, and the pool's are
-// not given out as well (nx2_vam_override, above, stands aside). <folder>/novamsdk: not so (the pool answers the game's calls
-// instead, as before).
-int nx2_novamsdk;
-int nx2_vam_sdk(void) { return nx2_vam && nx2_sysres_made_for && !nx2_novamsdk; }
-u64 nx2_vam_pool_base(void) { return pool_base; }
-// The kernel's own alias region, which the SDK isn't told of now: it took that part of the address space for free, put the
-// time service's shared memory there, and the kernel refused that (dc01, "invalid memory region"); Kirby, log, 2026-11-27. So
-// what QueryMemory says of free memory there is said as reserved: the SDK's search for room goes on elsewhere (svc.c).
-
-void nx2_vam_hide_alias(void *info, u64 q) {
-    MemoryInfo *mi = info;
-    if (!nx2_vam_sdk() || !alias_size || mi->type != 0) return;
-    const u64 a = mi->addr, e = mi->addr + mi->size, ab = alias_base, ae = alias_base + alias_size;
-    if (e <= ab || a >= ae) return;  // (none of it there)
-    static u32 said;
-    if (said++ < 4) nx2_log("[vam] QueryMemory of %x, free %x-%x: the part in the kernel's alias region (%x-%x) is said reserved\n", q, a, e, ab, ae);
-    if (q < ab) mi->size = ab - a;                       // (free, up to the region)
-    else if (q >= ae) mi->addr = ae, mi->size = e - ae;  // (free, from its end)
-    else {                                               // (the region's part: reserved)
-        mi->addr = a > ab ? a : ab;
-        mi->size = (e < ae ? e : ae) - mi->addr;
-        mi->type = 0x10;
-    }
-}
-u64 nx2_vam_pool_size(void) { return nx2_vam_sdk() ? told_size : pool_size; }
-
-// (svc.c, MapPhysicalMemory(address, size) refused by the kernel: 0 when it is the pool's memory, or the kernel's result again)
-u32 nx2_vam_map_physical(u64 address, u64 size, u32 refused) {
-    static u32 said;
-    if (!nx2_vam_sdk() || address < pool_base || size > told_size || address - pool_base > told_size - size) {
-        if (nx2_vam_sdk() && said++ < 8) nx2_log("[vam] MapPhysicalMemory of %x bytes at %x: outside the region told, as the kernel refused it\n", size, address);
-        return refused;
-    }
-    const u64 need = address + size - pool_base;
-    if (need > pool_size) {  // (past the pool: the kernel's heap made larger, if the game's own heap isn't after it)
-        lock();
-        u32 rc = 0;
-        if (need > pool_size) {
-            if (nx2_heap_game_now()) rc = refused;
-            else {
-                const u64 grown = (need + (64ull << 20) - 1) & ~((64ull << 20) - 1);
-                const u64 to = grown < told_size ? grown : told_size;
-                void *at = NULL;
-                rc = svcSetHeapSize(&at, pool_base - heap_base_k + to);
-                static u32 grew;
-                if (rc || grew++ < 8 || (grew & (grew - 1)) == 0)
-                    nx2_log("[vam] the pool made %u MB for the SDK's mapping at %x: %x%s\n", to >> 20, address, (u64)rc, rc ? " (REFUSED)" : "");
-                if (!rc) nx2_heap_host_grew(to - pool_size), pool_size = to;
-            }
-        }
-        unlock();
-        if (rc) {
-            nx2_log("[vam] MapPhysicalMemory of %x bytes at %x: the pool couldn't be made larger%s\n", size, address, nx2_heap_game_now() ? " (the game's heap is after it)" : "");
-            return refused;
-        }
-    }
-    const u64 now = __atomic_add_fetch(&mapped, size, __ATOMIC_RELAXED);
-    if (said++ < 8 || nx2_debug) nx2_log("[vam] MapPhysicalMemory of %x bytes at %x: the pool's memory, there already (%u KB mapped so)\n", size, address, now >> 10);
-    return 0;
-}
-
-// (svc.c, before UnmapPhysicalMemory: 1 when the range is the pool's, now cleared; 0: the kernel's to answer)
-int nx2_vam_unmap_physical(u64 address, u64 size) {
-    if (!nx2_vam_sdk() || address < pool_base || size > told_size || address - pool_base > told_size - size) return 0;
-    if (!in_pool(address, size)) return 1;  // (never mapped: nothing to clear)
-    zero(address, size);
-    __atomic_sub_fetch(&mapped, size, __ATOMIC_RELAXED);
-    return 1;
 }

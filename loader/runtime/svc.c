@@ -20,8 +20,6 @@ void nx2_heap_set(void *base, u64 size) { heap_base = base, heap_max = size; }
 // the game is told it has, and the most it may ask as a heap.
 static u64 live_base, live_host;
 void nx2_heap_live(u64 base, u64 host, u64 most) { live_base = base, live_host = host, heap_max = most; }
-u64 nx2_heap_game_now(void) { return heap_now; }
-void nx2_heap_host_grew(u64 bytes) { live_host += bytes; }  // (vam.c: the pool, made larger; the game's heap comes after it)
 // (<folder>/vam: the pool for the game's address regions comes after the host's part, before the game's heap, and is the host's
 // from then on: the game's SetHeapSize makes the kernel's heap the host's part, the pool and what it asks; vam.c)
 void nx2_heap_pool(u64 mb) {
@@ -1008,43 +1006,9 @@ int nx2_svc(u64 *r, u32 n) {
     }
     switch (n) {
     case 0x29: {  // GetInfo(out, type, handle, sub)
-#if defined(NX2_LOADER) && defined(NX2_GAME_REMOTE_MB)
-        // (<folder>/remote: a game whose SDK checks the graphics server's quota, figure 31, against what it was made for and
-        // ends itself where the host has less is told of its own. The mappings past what the host really has can still be
-        // refused: a try, for a game that checks the figure more than it uses it.)
-        if (nx2_remote_told && (u32)r[1] == 31 && NX2_GAME_REMOTE_MB) {
-            u64 there = 0;
-            if (R_SUCCEEDED(svcGetInfo(&there, 31, (Handle)r[2], r[3])) && there < ((u64)NX2_GAME_REMOTE_MB << 20)) {
-                static u32 said;
-                if (said++ < 4) nx2_log("[svc] GetInfo 31 (remote memory): told %u MB, the host has %u MB (<folder>/remote)\n", (u64)NX2_GAME_REMOTE_MB, there >> 20);
-                r[0] = 0, r[1] = (u64)NX2_GAME_REMOTE_MB << 20;
-                return 1;
-            }
-        }
-#endif
         // Memory in use (7, and 22 without the system's part): the host library has taken nearly all of it for its own heap, so a
         // game that sizes its heap by what is free (total - used) got 2 MB and its first large allocation failed (A game's nninitStartup; log, 2026-11-22). What's free, as the game is told, is the block set aside for its heap.
         const u32 type = (u32)r[1];
-        // (The "system resource" (16: its size, 17: how much of it is used), while vam.c's pool stands in for it: the game is
-        // told of the one it was made for. Told of none, a game's SDK ended it at its start, the question asked last before
-        // the end: Kirby and the Forgotten Land, Switch 2 Edition, over a title that has none; log, 2026-11-27.)
-        // (and the region the SDK keeps its own address regions in, the "alias" region (2: where, 3: how large, 28: the
-        // part of it more than the kernel's least), as the pool: vam.c, nx2_vam_map_physical)
-        if ((type == 2 || type == 3 || type == 28) && nx2_vam_sdk() && (u32)r[2] == 0xFFFF8001u) {
-            r[0] = 0, r[1] = type == 2 ? nx2_vam_pool_base() : type == 3 ? nx2_vam_pool_size() : 0;
-            static int said;
-            if (said++ < 3) nx2_log("[vam] the game asks where its alias region is (%u): told the pool's, %x\n", (u64)type, r[1]);
-            return 1;
-        }
-        if ((type == 16 || type == 17) && nx2_vam_sdk()) {
-            const u64 used = nx2_vam_mapped();
-            r[0] = 0, r[1] = type == 16 ? nx2_sysres_made_for : (used < nx2_sysres_made_for ? used : nx2_sysres_made_for);
-            static int said;
-            if (said++ < 4)
-                nx2_log("[vam] the game asks of its system resource (%u): told %u KB, as it was made for (the pool stands in for it)\n", (u64)type,
-                        r[1] >> 10);
-            return 1;
-        }
 #ifdef NX2_GAME_MB
         // (A Switch 2 game's own: a game ends itself at its start unless the memory in use is less than its "Program"
         // heap, 250 MB in its HeapDef file, which is the program alone on its console; main+5c9f58, log, 2026-11-24. Here the host's
@@ -1167,22 +1131,9 @@ int nx2_svc(u64 *r, u32 n) {
                 return 1;
             }
         return 0;
-    case 0x06: {  // QueryMemory(out information, address): the kernel's alias region said reserved, while the SDK isn't told of it
-        if (!nx2_vam_sdk() || !r[0]) return 0;
-        u32 page = 0;
-        const u32 rc = svcQueryMemory((MemoryInfo *)r[0], &page, r[2]);
-        if (!rc) nx2_vam_hide_alias((void *)r[0], r[2]);
-        r[0] = rc, r[1] = page;
-        return 1;
-    }
     case 0x2C:
     case 0x2D: {  // MapPhysicalMemory, UnmapPhysicalMemory(address, size): done here, so that what the kernel says is seen
-        if (n == 0x2D && nx2_vam_unmap_physical(r[0], r[1])) {  // (memory vam.c put there: cleared, kept)
-            r[0] = 0;
-            return 1;
-        }
-        u32 rc = n == 0x2C ? svcMapPhysicalMemory((void *)r[0], r[1]) : svcUnmapPhysicalMemory((void *)r[0], r[1]);
-        if (n == 0x2C && rc) rc = nx2_vam_map_physical(r[0], r[1], rc);  // (refused, over a title with no system resource: vam.c)
+        const u32 rc = n == 0x2C ? svcMapPhysicalMemory((void *)r[0], r[1]) : svcUnmapPhysicalMemory((void *)r[0], r[1]);
         static u64 mapped;
         static u32 said;
         u64 now;
@@ -1216,10 +1167,6 @@ int nx2_svc(u64 *r, u32 n) {
             nx2_log("[svc]   remote memory: figure 31 is %u KB (%x), figure 32 is %u KB (%x)\n", remote_a >> 10, (u64)ra, remote_b >> 10, (u64)rb);
 #endif
         }
-#ifdef NX2_LOADER
-        // (for lack of memory: out of memory, out of resource, a limit reached, as the kernel says them)
-        if (n == 0x2C && (rc == 0xD001 || rc == 0xCE01 || rc == 0x10801 || rc == 0xFA01)) nx2_told_ran_short(rc);
-#endif
         r[0] = rc;
         return 1;
     }

@@ -668,7 +668,6 @@ void __libnx_exception_handler(ThreadExceptionDump *ctx) {
 // leaves no other trace (A game, a black screen and a log that ends at its initializers; 2026-11-22). The main
 // thread is stopped for the look, as the kernel asks.
 u32 nx2_told_mb, nx2_told_from, nx2_shown;
-int nx2_remote_told;
 // A game that checks at its start for more memory than it is told of stands still there, in a loop of its own, with no picture
 // shown (one Switch 2 Edition: at the same place for minutes, 2026-11-30). Seen so, the next start is told of more: 8992, the
 // console's own figure, then 9600. Only for a figure the loader chose: one set by hand is left as it is.
@@ -689,28 +688,6 @@ static void still_learned(const char *m, u64 o) {
     }
     nx2_log("[watch] the main thread stands still at %s+%x with no picture shown, told of %u MB: the next start tells it of %u MB "
             "(<folder>/told-learned%s; the menu's X forgets it)\n", m, o, (u64)nx2_told_mb, (u64)next, f ? "" : ", not written");
-}
-// A mapping refused for lack of memory, where the game was told of more than the process has: said once in <folder>/told-last
-// (\"short=1\", the menu says so), and a figure learned above the console's own (9600) learned back down to 8992.
-void nx2_told_ran_short(u32 rc) {
-    static int once;
-    if (__atomic_exchange_n(&once, 1, __ATOMIC_RELAXED)) return;
-    u64 total = 0;
-    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
-    nx2_log("[nx2] the game ran short of memory (%x): it was told of %u MB, the process has %u MB\n", (u64)rc, (u64)nx2_told_mb, total >> 20);
-    FILE *f = fopen(NX2_F("told-last"), "ab");
-    if (f) {
-        fprintf(f, "short=1\n");
-        fclose(f);
-    }
-    if (nx2_told_from == 2 && nx2_told_mb > 8992) {
-        f = fopen(NX2_F("told-learned"), "wb");
-        if (f) {
-            fprintf(f, "mb=8992\n");
-            fclose(f);
-        }
-        nx2_log("[nx2] what was learned goes back to 8992 MB for the next start\n");
-    }
 }
 static Thread watcher;
 static u32 watched;

@@ -88,6 +88,11 @@ void lfs_support(LfsSupport *o) {
     } else if (o->phase == PHASE_FAILED || o->phase == PHASE_UNSAFE) {
         snprintf(o->why, sizeof o->why, "kaiHEN's LayeredFS couldn't be set up on this console (%s, %x): games start with the game loader. "
                  "sdmc:/kaihen/layeredfs/status.txt says more.", o->phase == PHASE_UNSAFE ? "unsafe" : "failed", lfs.result);
+    } else if (R_FAILED(lfs.result)) {
+        // (a step that failed keeps its number, with its result: it stays there for this boot; kaiHEN's failInstallation)
+        snprintf(o->why, sizeof o->why, "kaiHEN's LayeredFS couldn't be set up on this console (it stopped at step %d, %x): games start "
+                 "with the game loader. sdmc:/kaihen/layeredfs/status.txt says more; restarting the console and kaiHEN may bring it.",
+                 o->phase, lfs.result);
     } else {
         snprintf(o->why, sizeof o->why, "kaiHEN is still setting up its LayeredFS (step %d). Open the menu again in a moment.", o->phase);
     }

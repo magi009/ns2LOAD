@@ -782,7 +782,8 @@ void App::AskUnpack(const Game& game) {
     }
     std::uint64_t size = 0;
     std::string error;
-    const bool card = game.file.size() > 4 && LowerCase(game.file.substr(game.file.size() - 4)) == ".xci";
+    const bool card = game.file.size() > 4 && (LowerCase(game.file.substr(game.file.size() - 4)) == ".xci" ||
+                                               LowerCase(game.file.substr(game.file.size() - 4)) == ".xcz");
     if (card && (unpacking.path != game.path || unpack_want == 0)) {
         // a game card's dump: which games it holds (a collection's has several), read with the keys
         std::vector<Extract::Title> found;

@@ -218,7 +218,7 @@ void FindGames(const std::string& folder, int deeper, bool nameless_asked, std::
     const std::string here = folder == "/" ? std::string{} : folder;
     if (others) {
         for (const std::string& file : files) {
-            if (EndsWith(file, ".nsp") || EndsWith(file, ".xci")) {
+            if (EndsWith(file, ".nsp") || EndsWith(file, ".xci") || EndsWith(file, ".nsz") || EndsWith(file, ".xcz")) {
                 others->push_back({here + "/" + file, false});
             }
         }
@@ -460,7 +460,7 @@ Game ReadNspGame(const std::string& card_path) {
     game.kind = 1; // (an NSP is a Switch game's: it runs in the compatibility mode)
     game.title = PlainName(game.file);
     if (game.note.empty()) {
-        game.note = "NSP: unpacked for LayeredFS";
+        game.note = EndsWith(game.file, ".nsz") ? "NSZ: unpacked for LayeredFS" : "NSP: unpacked for LayeredFS";
     }
     return game;
 }

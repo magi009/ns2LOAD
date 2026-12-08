@@ -1009,6 +1009,187 @@ struct File {
     }
 };
 
+
+/// An NCZ: an NCA compressed by nsz (an NSZ's or an XCZ's). Its first 0x4000 bytes are the NCA's as they are (the header);
+/// then "NCZSECTN" and its sections' table, then, when it is compressed in blocks, "NCZBLOCK" and the blocks' sizes; then the
+/// NCA's bytes from 0x4000 on with their encryption taken off, as one zstd stream or as zstd blocks. Read here as the NCA's
+/// own bytes, decrypted: a read anywhere of a block, or of a stream read forward (a read before what is kept begins it again).
+class Ncz {
+public:
+    Ncz(File& f, u64 base, u64 size) : f{f}, base{base}, size{size} {}
+    ~Ncz() {
+        if (z) {
+            ZSTD_freeDStream(z);
+        }
+        if (dctx) {
+            ZSTD_freeDCtx(dctx);
+        }
+    }
+
+    bool Open() {
+        u8 head[16];
+        if (!f.ReadAt(base + 0x4000, head, 16) || std::memcmp(head, "NCZSECTN", 8) != 0) {
+            return false;
+        }
+        const u64 count = Rd64(head + 8);
+        if (count > 64) {
+            return false;
+        }
+        u64 at = 0x4000 + 16 + count * 0x40;
+        u8 bh[24];
+        if (f.ReadAt(base + at, bh, 24) && std::memcmp(bh, "NCZBLOCK", 8) == 0) {
+            blocks = true;
+            shift = bh[11];
+            const u32 n = Rd32(bh + 12);
+            plain_size = Rd64(bh + 16);
+            if (shift < 12 || shift > 30 || n == 0 || n > (1u << 24)) {
+                return false;
+            }
+            std::vector<u8> sizes(n * 4ull);
+            if (!f.ReadAt(base + at + 24, sizes.data(), sizes.size())) {
+                return false;
+            }
+            u64 off = at + 24 + sizes.size();
+            for (u32 k = 0; k < n; ++k) {
+                block_at.push_back(off);
+                block_size.push_back(Rd32(sizes.data() + k * 4));
+                off += block_size.back();
+            }
+            dctx = ZSTD_createDCtx();
+        } else {
+            data_at = at;
+            z = ZSTD_createDStream();
+            ZSTD_initDStream(z);
+        }
+        return true;
+    }
+
+    /// n bytes at pos in the NCA (pos at 0x4000 or after), decrypted.
+    bool Read(u64 pos, u8* to, std::size_t n) {
+        if (pos < 0x4000) {
+            return false;
+        }
+        pos -= 0x4000;
+        while (n) {
+            std::size_t got = blocks ? FromBlock(pos, to, n) : FromStream(pos, to, n);
+            if (!got) {
+                return false;
+            }
+            pos += got;
+            to += got;
+            n -= got;
+        }
+        return true;
+    }
+
+private:
+    std::size_t FromBlock(u64 pos, u8* to, std::size_t n) {
+        const u64 bs = u64{1} << shift;
+        const u64 k = pos >> shift;
+        if (k >= block_at.size()) {
+            return 0;
+        }
+        if (k != have_block) {
+            const u64 want = std::min<u64>(bs, plain_size - k * bs);
+            plain.resize(static_cast<std::size_t>(want));
+            if (block_size[k] >= want) {  // (kept as it is: compressed it was no smaller)
+                if (!f.ReadAt(base + block_at[k], plain.data(), plain.size())) {
+                    return 0;
+                }
+            } else {
+                packed.resize(block_size[k]);
+                if (!f.ReadAt(base + block_at[k], packed.data(), packed.size())) {
+                    return 0;
+                }
+                const std::size_t rc = ZSTD_decompressDCtx(dctx, plain.data(), plain.size(), packed.data(), packed.size());
+                if (ZSTD_isError(rc) || rc != plain.size()) {
+                    return 0;
+                }
+            }
+            have_block = k;
+        }
+        const u64 in = pos - k * bs;
+        const std::size_t take = static_cast<std::size_t>(std::min<u64>(n, plain.size() - in));
+        std::memcpy(to, plain.data() + in, take);
+        return take;
+    }
+
+    // (the stream: the last two pieces it gave are kept, so a read a little behind needn't begin it again)
+    std::size_t FromStream(u64 pos, u8* to, std::size_t n) {
+        for (;;) {
+            for (int k = 0; k < 2; ++k) {
+                const Piece& p = pieces[k];
+                if (pos >= p.at && pos < p.at + p.data.size()) {
+                    const std::size_t take = static_cast<std::size_t>(std::min<u64>(n, p.at + p.data.size() - pos));
+                    std::memcpy(to, p.data.data() + (pos - p.at), take);
+                    return take;
+                }
+            }
+            if (pos < out_pos) {  // (behind what is kept: from the start again)
+                ZSTD_initDStream(z);
+                in_pos = out_pos = 0;
+                in_have = in_used = 0;
+                pieces[0].data.clear();
+                pieces[1].data.clear();
+            }
+            // the next piece
+            cur ^= 1;
+            Piece& p = pieces[cur];
+            p.at = out_pos;
+            p.data.resize(kPiece);
+            ZSTD_outBuffer zout{p.data.data(), p.data.size(), 0};
+            while (zout.pos < zout.size) {
+                if (in_used == in_have) {
+                    const u64 left = size > data_at + in_pos ? size - data_at - in_pos : 0;
+                    in_have = static_cast<std::size_t>(std::min<u64>(input.size(), left));
+                    in_used = 0;
+                    if (!in_have || !f.ReadAt(base + data_at + in_pos, input.data(), in_have)) {
+                        in_have = 0;
+                        break;
+                    }
+                    in_pos += in_have;
+                }
+                ZSTD_inBuffer zin{input.data(), in_have, in_used};
+                const std::size_t rc = ZSTD_decompressStream(z, &zout, &zin);
+                in_used = zin.pos;
+                if (ZSTD_isError(rc)) {
+                    break;
+                }
+            }
+            p.data.resize(zout.pos);
+            out_pos += zout.pos;
+            if (!zout.pos) {
+                return 0;  // (the stream ended before pos, or is damaged)
+            }
+        }
+    }
+
+    static constexpr std::size_t kPiece = 8 << 20;
+    struct Piece {
+        u64 at{};
+        std::vector<u8> data;
+    };
+
+    File& f;
+    u64 base, size;
+    bool blocks{};
+    // blocks
+    u32 shift{};
+    u64 plain_size{};
+    std::vector<u64> block_at;
+    std::vector<u32> block_size;
+    ZSTD_DCtx* dctx{};
+    u64 have_block{~u64{0}};
+    std::vector<u8> plain, packed;
+    // the stream
+    ZSTD_DStream* z{};
+    u64 data_at{}, in_pos{}, out_pos{};
+    std::vector<u8> input = std::vector<u8>(1 << 20);
+    std::size_t in_have{}, in_used{};
+    Piece pieces[2];
+    int cur{};
+};
+
 struct Section {
     int index{}, fs{}, hash{}, crypto{};
     u64 start{}, end{};
@@ -1025,6 +1206,9 @@ struct Section {
 class Nca {
 public:
     Nca(File& f, u64 base, u64 size) : f{f}, base{base}, size{size} {}
+
+    /// An NCZ (nsz's): its bytes are read through it, already decrypted.
+    std::unique_ptr<Ncz> ncz;
 
     /// The header read with the keys. False, with `why`, when it can't be.
     bool Open(const Keys& keys, const std::map<std::string, std::vector<u8>>& title_keys) {
@@ -1082,6 +1266,11 @@ public:
                 has_key = true;
             }
         }
+        if (ncz && !has_key) {  // (its bytes are decrypted already: the key is wanted only for an update's patch)
+            has_key = true;
+            key_known = false;
+            why.clear();
+        }
         for (int i = 0; i < 4; ++i) {
             const u32 start = Rd32(h.data() + 0x240 + i * 0x10), end = Rd32(h.data() + 0x244 + i * 0x10);
             if (!end) {
@@ -1132,6 +1321,23 @@ public:
         if (!has_key) {
             return false;
         }
+        if (ncz) {
+            // (decrypted by nsz with the section's own counter: a stretch of an update's patch encrypted with another one is
+            // that counter's again, and then this one's off)
+            if (!ncz->Read(s.start + pos, to, n)) {
+                why = "the NCZ can't be unpacked: the file is damaged";
+                return false;
+            }
+            if (upper && std::memcmp(upper, s.ctr, 8) != 0) {
+                if (!key_known) {
+                    why = "its update's patch needs its title key, and the NSZ has no ticket for it";
+                    return false;
+                }
+                Recrypt(s.start + pos, to, n, s.ctr);
+                Recrypt(s.start + pos, to, n, upper);
+            }
+            return true;
+        }
         pos += s.start;
         const u64 from = pos & ~u64{15}, to_end = (pos + n + 15) & ~u64{15};
         buf.resize(static_cast<std::size_t>(to_end - from));
@@ -1156,6 +1362,9 @@ public:
         const u64 pos = s.data_off + off;
         if (s.patch) {
             return Patched(s, pos, to, n);
+        }
+        if (ncz) {
+            return Raw(s, pos, to, n);
         }
         if (s.crypto == 1) {
             return f.ReadAt(base + s.start + pos, to, n);
@@ -1285,10 +1494,29 @@ public:
     u64 program_id{};
     u8 key[16]{};
     bool has_key{};
+    bool key_known{true};  // (false: an NCZ read without its title key)
     std::string why;
     std::vector<Section> sections;
 
 private:
+    /// AES-CTR over n bytes at pos in the NCA (with the counter's upper half): the same both ways.
+    void Recrypt(u64 pos, u8* data, std::size_t n, const u8* upper) {
+        const u64 from = pos & ~u64{15};
+        std::vector<u8> ks(static_cast<std::size_t>(((pos + n + 15) & ~u64{15}) - from), 0);
+        u8 ctr[16];
+        std::memcpy(ctr, upper, 8);
+        const u64 block = from >> 4;
+        for (int k = 0; k < 8; ++k) {
+            ctr[8 + k] = static_cast<u8>(block >> (56 - 8 * k));
+        }
+        Aes128CtrContext c;
+        aes128CtrContextCreate(&c, key, ctr);
+        aes128CtrCrypt(&c, ks.data(), ks.data(), ks.size());
+        for (std::size_t k = 0; k < n; ++k) {
+            data[k] ^= ks[(pos & 15) + k];
+        }
+    }
+
     struct Where {
         u64 virt, phys;
         u32 in_patch;
@@ -1383,10 +1611,18 @@ bool OpenNsp(const std::string& path, const Keys& keys, Nsp& nsp, std::string& e
         }
     }
     for (const auto& [name, e] : files) {
-        if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".nca") != 0) {
+        const bool is_ncz = name.size() > 4 && name.compare(name.size() - 4, 4, ".ncz") == 0;
+        if (name.size() <= 4 || (name.compare(name.size() - 4, 4, ".nca") != 0 && !is_ncz)) {
             continue;
         }
         auto nca = std::make_unique<Nca>(nsp.file, e.offset, e.size);
+        if (is_ncz) {
+            nca->ncz = std::make_unique<Ncz>(nsp.file, e.offset, e.size);
+            if (!nca->ncz->Open()) {
+                nsp.why = name + " isn't an NCZ this reads";
+                continue;
+            }
+        }
         if (!nca->Open(keys, title_keys)) {
             nsp.why = nca->why;
             continue;

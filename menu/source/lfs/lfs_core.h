@@ -126,6 +126,8 @@ static int put_back_at(const char *state, const char *root) {
     // (an empty mark: when the game's folder has one already, the one in kaiHEN's folder is only taken out. Moved over it, the
     // rename failed and the mark stayed in the title's place, to be set aside as that title's own mods at the next start)
     if (exists(from) && (exists(to) ? remove(from) : rename(from, to))) say("  %s not moved back to %s\n", from, to), bad = 1;
+    snprintf(from, sizeof from, "%s/romfs.replace", at), snprintf(to, sizeof to, "%s/romfs.replace", home);  // (its mark, when it has one)
+    if (exists(from) && (exists(to) ? remove(from) : rename(from, to))) say("  %s not moved back to %s\n", from, to), bad = 1;
     snprintf(from, sizeof from, "%s/romfs.layer.bin", at), snprintf(to, sizeof to, "%s/romfs.layer.bin", home);  // (its layer)
     if (exists(from) && rename(from, to)) say("  %s not moved back to %s\n", from, to), bad = 1;
     snprintf(from, sizeof from, "%s/romfs", at), snprintf(to, sizeof to, "%s/romfs", home);  // (its loose files)

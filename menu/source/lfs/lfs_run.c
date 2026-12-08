@@ -90,9 +90,15 @@ void lfs_support(LfsSupport *o) {
                  "sdmc:/kaihen/layeredfs/status.txt says more.", o->phase == PHASE_UNSAFE ? "unsafe" : "failed", lfs.result);
     } else if (R_FAILED(lfs.result)) {
         // (a step that failed keeps its number, with its result: it stays there for this boot; kaiHEN's failInstallation)
-        snprintf(o->why, sizeof o->why, "kaiHEN's LayeredFS couldn't be set up on this console (it stopped at step %d, %x): games start "
-                 "with the game loader. sdmc:/kaihen/layeredfs/status.txt says more; restarting the console and kaiHEN may bring it.",
-                 o->phase, lfs.result);
+        static const char *const prep[] = {"", "qualifying FS's image", "choosing the RomFS", "reading the RomFS's identity",
+                                           "choosing where its code goes", "building its tail", "capturing the SD file system",
+                                           "reading its resident images"};
+        const unsigned long long d = (unsigned long long)lfs.detail;
+        const char *what = d < 8 ? prep[d] : d == 61 ? "opening the SD file system" : d == 62 ? "cloning the SD file system"
+                         : d == 63 ? "converting the SD clone" : d == 64 ? "reading the SD domain row" : d == 65 ? "confirming the SD lease" : "";
+        snprintf(o->why, sizeof o->why, "kaiHEN's LayeredFS couldn't be set up on this console (step %d, preparation step %llu%s%s, %x): "
+                 "games start with the game loader. Restarting the console and kaiHEN may bring it.", o->phase, d, *what ? ": " : "", what,
+                 lfs.result);
     } else {
         snprintf(o->why, sizeof o->why, "kaiHEN is still setting up its LayeredFS (step %d). Open the menu again in a moment.", o->phase);
     }
